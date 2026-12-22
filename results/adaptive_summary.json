@@ -1,0 +1,58 @@
+{
+  "sequential/baseline": {
+    "runs": 3
+  },
+  "sequential/off": {
+    "runs": 3
+  },
+  "sequential/on": {
+    "runs": 3
+  },
+  "random/baseline": {
+    "runs": 3
+  },
+  "random/off": {
+    "runs": 3
+  },
+  "random/on": {
+    "runs": 3
+  },
+  "small/baseline": {
+    "runs": 3
+  },
+  "small/off": {
+    "runs": 3
+  },
+  "small/on": {
+    "runs": 3
+  },
+  "pressure/baseline": {
+    "runs": 3
+  },
+  "pressure/off": {
+    "runs": 3
+  },
+  "pressure/on": {
+    "runs": 3
+  },
+  "imbalance/baseline": {
+    "runs": 3
+  },
+  "imbalance/off": {
+    "runs": 3
+  },
+  "imbalance/on": {
+    "runs": 3
+  },
+  "powerloss/adaptive_on": {
+    "runs": 1,
+    "scenarios": 24,
+    "recovered": 24,
+    "recovery_rate": 1.0
+  },
+  "sequential/baseline_off_equal": true,
+  "random/baseline_off_equal": true,
+  "small/baseline_off_equal": true,
+  "pressure/baseline_off_equal": true,
+  "imbalance/baseline_off_equal": true
+}

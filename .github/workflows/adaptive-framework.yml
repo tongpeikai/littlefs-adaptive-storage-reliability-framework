@@ -1,0 +1,23 @@
+name: adaptive-framework
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test generator dependency
+        run: python3 -m pip install toml
+      - name: Compile core with warnings
+        run: gcc -std=c99 -Wall -Wextra -Werror -I. -fsyntax-only lfs.c lfs_util.c
+      - name: Run adaptive diagnostics test
+        run: gcc -std=c99 -O2 -I. tests/adaptive_diag.c lfs.c lfs_util.c bd/lfs_rambd.c -o /tmp/adaptive_diag && /tmp/adaptive_diag
+      - name: Run power-loss recovery validator
+        run: gcc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tests/adaptive_powerloss.c lfs.c lfs_util.c bd/lfs_emubd.c -o /tmp/adaptive_powerloss && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 /tmp/adaptive_powerloss
+      - name: Run independent contribution gates
+        run: python3 scripts/test_adaptive_contributions.py
+      - name: Sanitizer diagnostics test
+        run: gcc -std=c99 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tests/adaptive_diag.c lfs.c lfs_util.c bd/lfs_rambd.c -o /tmp/adaptive_diag_san && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 /tmp/adaptive_diag_san
+      - name: Run bounded workload matrix
+        run: python3 scripts/run_all_experiments.py
+      - name: Run upstream tests
+        run: make -j2 test
