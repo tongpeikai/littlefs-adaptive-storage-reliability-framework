@@ -24,8 +24,8 @@ ifneq ($(shell $(CC) --version | grep clang),)
 NO_GCC = 1
 endif
 
-SRC  ?= $(filter-out $(wildcard *.t.* *.b.*),$(wildcard *.c)) \
-		$(wildcard adaptive/*.c)
+SRC  ?= $(filter-out %.t.a.c %.t.c %.b.a.c %.b.c adaptive/%.t.a.c \
+		adaptive/%.t.c adaptive/%.b.a.c adaptive/%.b.c,$(wildcard *.c adaptive/*.c))
 OBJ  := $(SRC:%.c=$(BUILDDIR)/%.o)
 DEP  := $(SRC:%.c=$(BUILDDIR)/%.d)
 ASM  := $(SRC:%.c=$(BUILDDIR)/%.s)
