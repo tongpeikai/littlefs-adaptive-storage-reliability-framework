@@ -6,7 +6,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install test generator dependency
-        run: python3 -m pip install toml
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq gcc make python3 python3-pip
+          pip3 install toml
       - name: Compile core with warnings
         run: gcc -std=c99 -Wall -Wextra -Werror -I. -fsyntax-only lfs.c lfs_util.c
       - name: Run adaptive diagnostics test
