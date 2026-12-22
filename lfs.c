@@ -110,7 +110,10 @@ void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
         for (int j = 0; j < 3; j++) if (!*out[j] && seen >= targets[j])
             *out[j] = i ? (1u << i) : 0;
     }
-    s->latency_max = total ? (1u << (LFS_ADAPTIVE_BUCKETS-1)) : 0;
+    s->latency_max = a->latency_max_read;
+    if (a->latency_max_prog > s->latency_max) s->latency_max = a->latency_max_prog;
+    if (a->latency_max_erase > s->latency_max) s->latency_max = a->latency_max_erase;
+    if (a->latency_max_sync > s->latency_max) s->latency_max = a->latency_max_sync;
 }
 
 const lfs_adaptive_t *lfs_adaptive_stats(const lfs_t *lfs) {
@@ -418,15 +421,18 @@ static int lfs_bd_erase(lfs_t *lfs, lfs_block_t block) {
         lfs->cfg->adaptive->erased_bytes += lfs->cfg->block_size;
         lfs->cfg->adaptive->erase_count[block % LFS_ADAPTIVE_BUCKETS]++;
         lfs_block_t wslot = block % 64;
-        if (lfs->cfg->adaptive->wear_ids[wslot] != block
+        if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL
+                && lfs->cfg->adaptive->wear_ids[wslot] != block
                 && lfs->cfg->adaptive->wear_valid[wslot]) {
             lfs->cfg->adaptive->wear_valid[wslot] = 0;
+            lfs->cfg->adaptive->wear_ids[wslot] = LFS_BLOCK_NULL;
             lfs->cfg->adaptive->wear_collisions++;
-        } else {
+        } else if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL) {
             lfs->cfg->adaptive->wear_ids[wslot] = block;
             lfs->cfg->adaptive->wear_valid[wslot] = 1;
         }
-        if (lfs->cfg->adaptive->wear_slots[block % 64] != UINT16_MAX) {
+        if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL
+                && lfs->cfg->adaptive->wear_slots[block % 64] != UINT16_MAX) {
             lfs->cfg->adaptive->wear_slots[block % 64]++;
         } else { lfs->cfg->adaptive->wear_saturations++; }
     }
@@ -858,7 +864,7 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                             /* Require a material, known wear advantage. A
                              * one-cycle tie-break can perturb the allocation
                              * sequence and worsen short random workloads. */
-                            if (cw < wear) {
+                            if (cw + 1u < wear) {
                                 best = probe;
                                 wear = cw;
                                 *block = candidate;

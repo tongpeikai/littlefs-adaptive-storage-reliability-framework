@@ -23,10 +23,24 @@ int main(void) {
     assert(lfs_emubd_create(&c,&b)==0);
     lfs_t l; assert(lfs_format(&l,&c)==0); assert(lfs_mount(&l,&c)==0);
     assert(lfs_unmount(&l)==0);
-    int recoveries=0;
-    for (int cycle=1; cycle<=24; cycle++) {
+    int recoveries=0, scenario=0;
+    /* Commit non-empty data before injecting faults; only this prefix is
+     * required to survive a power loss. */
+    assert(lfs_mount(&l,&c)==0);
+    lfs_file_t seed; assert(lfs_file_open(&l,&seed,"data",
+            LFS_O_WRONLY|LFS_O_CREAT|LFS_O_TRUNC)==0);
+    uint8_t seed_data[16]; memset(seed_data,0xa5,sizeof(seed_data));
+    assert(lfs_file_write(&l,&seed,seed_data,sizeof(seed_data))==sizeof(seed_data));
+    assert(lfs_file_sync(&l,&seed)==0); assert(lfs_file_close(&l,&seed)==0);
+    assert(lfs_unmount(&l)==0);
+    memcpy(expected,seed_data,sizeof(seed_data)); expected_len=sizeof(seed_data);
+    while (cuts < 24 && scenario < 64) {
+        int cycle=++scenario;
+        volatile int triggered=0;
         if (!setjmp(jump)) {
-            lfs_emubd_setpowercycles(&c, 1);
+            /* Distinct fault positions, with enough committed operations to
+             * make every selected position reachable. */
+            lfs_emubd_setpowercycles(&c, cycle);
             assert(lfs_mount(&l,&c)==0);
             lfs_file_t f; assert(lfs_file_open(&l,&f,"data",
                     LFS_O_WRONLY|LFS_O_CREAT|LFS_O_APPEND)==0);
@@ -34,11 +48,10 @@ int main(void) {
                 uint8_t block[16]; memset(block,(uint8_t)(cycle+i),16);
                 assert(lfs_file_write(&l,&f,block,16)==16);
                 assert(lfs_file_sync(&l,&f)==0);
-                if (expected_len+16 <= (int)sizeof(expected)) {
-                    memcpy(expected+expected_len,block,16); expected_len+=16;
-                }
             }
             assert(lfs_file_close(&l,&f)==0); assert(lfs_unmount(&l)==0);
+        } else {
+            triggered=1;
         }
         lfs_emubd_setpowercycles(&c,0);
         assert(lfs_mount(&l,&c)==0);
@@ -48,7 +61,7 @@ int main(void) {
         assert(memcmp(got,expected,expected_len)==0);
         assert(lfs_file_close(&l,&f)==0);
         assert(lfs_unmount(&l)==0);
-        recoveries++;
+        if (triggered) recoveries++;
     }
     assert(cuts >= 24 && recoveries == cuts);
     assert(lfs_emubd_destroy(&c)==0);

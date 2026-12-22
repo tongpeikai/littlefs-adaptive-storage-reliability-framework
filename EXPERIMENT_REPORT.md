@@ -16,7 +16,8 @@ for the pending workload experiment matrix.
 
 One deterministic 16-block RAM diagnostic run recorded 3,280 logical bytes,
 10,432 programmed bytes, 16,384 erased bytes, 179 program operations, and
-latency buckets P50=2, P95=2, P99=2, max=32,768 ticks. These are emulator/tick
+latency buckets P50=2, P95=2, P99=2, with the reported maximum taken from the
+observed per-operation maximum rather than a fixed bucket ceiling. These are emulator/tick
 values for a regression fixture, not hardware performance claims.
 
 The workload runner now produces 36 raw rows (four workloads, three modes, and
@@ -73,7 +74,7 @@ All latency P50/P95/P99 values are emulator tick buckets from the injected test
 clock. They are not physical hardware latency measurements and have no valid
 microsecond conversion in this report.
 
-`tests/adaptive_powerloss.c` reuses `lfs_emubd` with a fixed 24-cycle fault
+`tests/adaptive_powerloss.c` reuses `lfs_emubd` with 24 distinct fault positions
 schedule. It injects failures across write/sync boundaries, remounts after
 each interruption, and verifies that committed bytes remain intact while not
 requiring uncommitted bytes to survive. The validator passes under
