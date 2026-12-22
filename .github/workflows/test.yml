@@ -18,13 +18,12 @@ jobs:
   # run tests
   test:
     runs-on: ubuntu-latest
-    # MIPS/PowerPC toolchains are retained in the matrix for manual
-    # verification; hosted runners currently cannot install them reliably.
-    if: ${{ matrix.arch == 'x86_64' || matrix.arch == 'thumb' || github.event_name == 'workflow_dispatch' }}
+    # MIPS/PowerPC toolchains are documented for manual verification below;
+    # hosted runners cannot install them reliably as push/PR gates.
     strategy:
       fail-fast: false
       matrix:
-        arch: [x86_64, thumb, mips, powerpc]
+        arch: [x86_64, thumb]
 
     steps:
       - uses: actions/checkout@v4
