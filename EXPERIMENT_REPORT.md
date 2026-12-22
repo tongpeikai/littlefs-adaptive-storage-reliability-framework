@@ -68,7 +68,7 @@ so a percentage allocation-success claim would be unsupported.
 
 The raw files record distinct adaptive selections and fallbacks. Peak host RSS
 is retained per run in the raw CSV and is not target-device
-memory. `sizeof(lfs_adaptive_t)` is 2,008 bytes in the current GCC build,
+memory. `sizeof(lfs_adaptive_t)` is 2,072 bytes in the current GCC build,
 below the 4 KiB state budget.
 
 All latency P50/P95/P99 values are emulator tick buckets from the injected test

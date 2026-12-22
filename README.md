@@ -48,7 +48,7 @@ current evidence and remaining experiment matrix.
 ## Quantitative Results
 
 The upstream suite passes 11,766/11,766 cases. `sizeof(lfs_adaptive_t)` is
-2,008 bytes in the current GCC build, below the 4 KiB state budget. No
+2,072 bytes in the current GCC build, below the 4 KiB state budget. No
 optimization percentage or hardware latency claim is made.
 
 The committed 45-row matrix reports the following physical write amplification
@@ -70,7 +70,7 @@ the candidate path, not a performance gain. The CSV records allocation
 attempts, candidate comparisons, strategy selections, and strategy fallbacks.
 
 Peak RSS is retained per run in the raw CSV, while the framework state itself is
-2,008 bytes. RSS is a host-process measurement,
+2,072 bytes. RSS is a host-process measurement,
 not embedded target RAM usage.
 
 ## Reliability Evaluation
