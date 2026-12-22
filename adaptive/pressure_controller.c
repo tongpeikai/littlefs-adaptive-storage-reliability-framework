@@ -8,8 +8,10 @@ uint16_t lfs_adaptive_pressure_update(lfs_adaptive_t *a,
     a->pressure_ewma = a->pressure_ewma
             ? (uint16_t)((7u*a->pressure_ewma + sample)/8u)
             : (uint16_t)sample;
-    if (!a->pressure_high && a->pressure_ewma >= 900) a->pressure_high=1;
-    if (a->pressure_high && a->pressure_ewma <= 700) a->pressure_high=0;
+    if (!a->pressure_high && (a->pressure_ewma >= 900 || sample >= 900))
+        a->pressure_high=1;
+    if (a->pressure_high && a->pressure_ewma <= 700 && sample <= 700)
+        a->pressure_high=0;
     a->pressure_low = !a->pressure_high && a->pressure_ewma <= 700;
     if (a->pressure_cooldown) a->pressure_cooldown--;
     /* A GC budget is granted only on entering/remaining in pressure, never

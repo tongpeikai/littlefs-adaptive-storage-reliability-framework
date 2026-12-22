@@ -40,9 +40,8 @@ unknown wear therefore causes an explicit baseline fallback. Fixed counters
 record allocation attempts, candidate comparisons, strategy selections, and
 fallbacks.
 
-The follow-up random-cover run reports wear maximum 5 for both Baseline and ON;
-the deterministic pre-aging imbalance fixture reports maximum wear 2 for both
-and records two real strategy selections. The path is exercised, but the
+The deterministic pre-aging imbalance fixture reports maximum wear 4 for
+Baseline and 3 for ON, and records four real strategy selections per run. The path is exercised, but the
 measured result is neutral and does not demonstrate a performance gain. The
 earlier ON maximum of 6 was removed by the conservative scoring guard rather
 than hidden.
@@ -51,23 +50,22 @@ than hidden.
 
 Using the existing CSV, physical write amplification is programmed bytes
 divided by logical bytes. The three-run means are: sequential 1.01 for both
-Baseline and ON; random overwrite 95.52 for both; small create/delete 8.18 for
-both; and high pressure 3.44 for both. Thus the measured ON-minus-Baseline
+Baseline and ON; random overwrite 95.52 for both; small create/delete 8.58 for
+both; and high pressure 1.57 for both. Thus the measured ON-minus-Baseline
 difference is zero for every workload.
 
 Erase totals and total wear are equal between Baseline and ON for the four
 original workloads; the added imbalance fixture also has equal maximum wear.
 No positive optimization claim is supported by this matrix.
 
-High-pressure runs report three GC calls in each mode and zero recorded
+High-pressure runs report three automatic GC calls in Adaptive ON and zero in
+Baseline/OFF, with zero recorded
 allocation failures; the workload status records the expected space-exhaustion
 return. The data does not provide a separate allocation-success denominator,
 so a percentage allocation-success claim would be unsupported.
 
-The existing files record event overwrites, but not a distinct count of
-adaptive selections or strategy fallbacks. Those metrics are therefore
-reported as unavailable rather than inferred from event totals. Peak host RSS
-is 54,368 KiB in the recorded runner measurement; this is not target-device
+The raw files record distinct adaptive selections and fallbacks. Peak host RSS
+is retained per run in the raw CSV and is not target-device
 memory. `sizeof(lfs_adaptive_t)` is 2,008 bytes in the current GCC build,
 below the 4 KiB state budget.
 

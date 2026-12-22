@@ -41,7 +41,7 @@ static int workload(lfs_t *l, const char *name) {
         if (lfs_file_open(l,&f,"pressure",LFS_O_WRONLY|LFS_O_CREAT)) return -1;
         for (int i=0;i<900;i++) {
             if (lfs_file_write(l,&f,data,sizeof(data))<0) return -1;
-            if ((i % 64) == 63 && lfs_file_sync(l, &f)<0) return -1;
+            if ((i % 16) == 15 && lfs_file_sync(l, &f)<0) return -1;
         }
         if (lfs_file_sync(l, &f)<0) return -1;
         return lfs_file_close(l,&f);

@@ -324,6 +324,7 @@ typedef struct lfs_adaptive {
     uint16_t pressure_ewma;
     uint8_t pressure_high, pressure_low;
     uint8_t pressure_cooldown, pressure_gc_budget;
+    uint8_t pressure_sample_period, pressure_sample_count;
     uint32_t gc_runs;
     uint64_t logical_bytes, programmed_bytes, erased_bytes;
     uint64_t successful_programmed_bytes;

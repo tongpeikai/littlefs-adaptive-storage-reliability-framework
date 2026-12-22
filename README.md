@@ -58,18 +58,18 @@ The committed 45-row matrix reports the following physical write amplification
 |---|---:|---:|---:|
 | Sequential | 1.01 | 1.01 | 0.00 |
 | Random overwrite | 95.52 | 95.52 | 0.00 |
-| Small create/delete | 8.18 | 8.18 | 0.00 |
-| High pressure | 3.44 | 3.44 | 0.00 |
+| Small create/delete | 8.58 | 8.58 | 0.00 |
+| High pressure | 1.57 | 1.57 | 0.00 |
 
 Erase totals are also unchanged. After the conservative unknown-wear and
-two-cycle scoring guard, random overwrite reports wear maximum 5 in both
-Baseline and Adaptive ON. The deterministic imbalance fixture reports maximum
-wear 2 in both modes and exercises two real strategy selections. This validates
+two-cycle scoring guard, the deterministic imbalance fixture reports maximum
+wear 4 in Baseline and 3 in Adaptive ON and exercises four real strategy
+selections per run. This validates
 the candidate path, not a performance gain. The CSV records allocation
 attempts, candidate comparisons, strategy selections, and strategy fallbacks.
 
-The recorded peak RSS is 54,368 KiB for the local workload process group, while
-the framework state itself is 2,008 bytes. RSS is a host-process measurement,
+Peak RSS is retained per run in the raw CSV, while the framework state itself is
+2,008 bytes. RSS is a host-process measurement,
 not embedded target RAM usage.
 
 ## Reliability Evaluation
@@ -91,8 +91,9 @@ hardware results. Fault positions model deterministic callback positions.
 
 Latency values such as P50/P95/P99 are deterministic emulator tick buckets
 provided by the test clock callback. They must not be interpreted as physical
-flash latency in microseconds or nanoseconds. The current experiment set also
-does not expose independent strategy-selection and fallback counters.
+flash latency in microseconds or nanoseconds. Strategy-selection and fallback
+counters are exported in the raw CSV; pressure sampling is bounded to every
+second allocation observation.
 
 A little fail-safe filesystem designed for microcontrollers.
 

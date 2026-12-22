@@ -37,6 +37,9 @@ static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed, int op) {
 static void lfs_adaptive_pressure(lfs_t *lfs) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
     if (!a || !(a->flags & LFS_ADAPTIVE_PRESSURE) || !lfs->block_count) return;
+    if (!a->pressure_sample_period) a->pressure_sample_period = 2;
+    if (a->pressure_sample_count++ < a->pressure_sample_period-1) return;
+    a->pressure_sample_count = 0;
     /* The lookahead bitmap is only a window over allocated blocks.  It is not
      * a measure of whole-device occupancy.  Use the existing filesystem
      * traversal-based size calculation at this safe allocation boundary. */
@@ -49,6 +52,7 @@ static void lfs_adaptive_pressure(lfs_t *lfs) {
 void lfs_adaptive_reset(lfs_adaptive_t *a) {
     if (a) {
         memset(a, 0, sizeof(*a));
+        a->pressure_sample_period = 2;
         for (uint32_t i = 0; i < 64; i++) a->wear_ids[i] = LFS_BLOCK_NULL;
     }
 }

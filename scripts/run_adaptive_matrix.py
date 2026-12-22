@@ -15,7 +15,7 @@ for workload in ('sequential','random','small','pressure','imbalance'):
       p=subprocess.run([str(binary),mode,workload],cwd=root,text=True,
                        capture_output=True,check=True)
       rss=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-      fields=p.stdout.strip().split(',')
+      fields=p.stdout.strip().splitlines()[-1].split(',')
       rows.append({'workload':fields[0],'mode':fields[1],'repeat':repeat,
         'status':fields[2],'gc_status':fields[3],'logical_bytes':fields[4],
         'programmed_bytes':fields[5],'erased_bytes':fields[6],'p50':fields[7],

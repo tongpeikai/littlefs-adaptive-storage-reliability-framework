@@ -10,7 +10,7 @@ subprocess.run(['gcc','-std=c99','-O2','-I.','tests/adaptive_powerloss.c','lfs.c
                 'adaptive/write_attribution.c','adaptive/pressure_controller.c',
                 'bd/lfs_emubd.c','-o',str(binpath)],cwd=root,check=True)
 out=subprocess.run([str(binpath)],cwd=root,text=True,capture_output=True,check=True)
-parts=out.stdout.strip().split(',')
+parts=out.stdout.strip().splitlines()[-1].split(',')
 rows=json.loads((root/'results/adaptive_matrix.json').read_text())
 rows.append({'workload':'powerloss','mode':parts[1],'repeat':0,
              'status':'0','recovery_scenarios':parts[2],
@@ -24,7 +24,7 @@ for row in rows:
     key=(row['workload'],row['mode'])
     summary.setdefault('%s/%s'%key, {'runs':0})['runs'] += 1
     if row['workload']=='powerloss':
-        summary['powerloss/adaptive_on'].update({'scenarios':int(row['recovery_scenarios']),
+        summary.setdefault('powerloss/adaptive_on', {'runs':0}).update({'scenarios':int(row['recovery_scenarios']),
             'recovered':int(row['recovered_commits']),'recovery_rate':float(row['recovery_rate'])})
 for workload in ('sequential','random','small','pressure','imbalance'):
     base=[r for r in rows if r['workload']==workload and r['mode']=='baseline']
