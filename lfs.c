@@ -19,6 +19,9 @@
 #define LFS_BLOCK_NULL ((lfs_block_t)-1)
 #define LFS_BLOCK_INLINE ((lfs_block_t)-2)
 
+/* Used by the pressure controller at allocation boundaries. */
+static lfs_ssize_t lfs_fs_size_(lfs_t *lfs);
+
 static void lfs_adaptive_event(lfs_t *lfs, uint16_t kind,
         lfs_block_t block, int result, lfs_size_t value) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
@@ -34,12 +37,12 @@ static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed, int op) {
 static void lfs_adaptive_pressure(lfs_t *lfs) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
     if (!a || !(a->flags & LFS_ADAPTIVE_PRESSURE) || !lfs->block_count) return;
-    uint32_t free_window = 0;
-    for (lfs_block_t i = 0; i < lfs->lookahead.size; i++) {
-        if (!(lfs->lookahead.buffer[i/8] & (1U << (i%8)))) free_window++;
-    }
-    lfs_adaptive_pressure_update(a, lfs->lookahead.size - free_window,
-            lfs->lookahead.size);
+    /* The lookahead bitmap is only a window over allocated blocks.  It is not
+     * a measure of whole-device occupancy.  Use the existing filesystem
+     * traversal-based size calculation at this safe allocation boundary. */
+    lfs_ssize_t used = lfs_fs_size_(lfs);
+    if (used >= 0) lfs_adaptive_pressure_update(a, (uint32_t)used,
+            lfs->block_count);
 }
 #endif
 
@@ -404,8 +407,9 @@ static int lfs_bd_erase(lfs_t *lfs, lfs_block_t block) {
         lfs->cfg->adaptive->erases++;
         lfs->cfg->adaptive->erased_bytes += lfs->cfg->block_size;
         lfs->cfg->adaptive->erase_count[block % LFS_ADAPTIVE_BUCKETS]++;
-        if (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_WEAR)
-            lfs_adaptive_wear_erase(lfs->cfg->adaptive, block);
+        /* Keep physical erase observation enabled for Baseline/OFF as well;
+         * policy flags must not change the measurement instrument. */
+        lfs_adaptive_wear_erase(lfs->cfg->adaptive, block);
     }
     lfs_adaptive_event(lfs, 3, block, err, lfs->cfg->block_size);
     LFS_ASSERT(err <= 0);
@@ -814,9 +818,9 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                  * window and retain the original first-free baseline when
                  * the feature is disabled. The sketch is advisory: the
                  * lookahead bitmap remains the source of allocation truth. */
+                lfs_block_t first = lfs->lookahead.next;
                 if (lfs->cfg->adaptive
                         && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_ALLOC)) {
-                    lfs_block_t first = lfs->lookahead.next;
                     lfs_block_t best = first;
                     bool known;
                     uint16_t wear = lfs_adaptive_wear_score(
@@ -840,7 +844,20 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                             }
                         }
                     }
-                    lfs->lookahead.next = best;
+                    /* Preserve every unselected free block.  Reserve only the
+                     * chosen candidate, then consume exactly one scan
+                     * position below.  This keeps checkpoint accounting
+                     * monotonic and prevents lost blocks or duplicates. */
+                    if (best != first) {
+                        uint8_t *bits = lfs->lookahead.buffer;
+                        /* Both positions were free.  Reserve the selected
+                         * physical candidate in the bitmap; the skipped
+                         * first position remains free and will be visited on
+                         * the next allocation. */
+                        bits[best/8] |= 1U << (best%8);
+                        *block = (lfs->lookahead.start + best)
+                                % lfs->block_count;
+                    }
                     if (!known) lfs->cfg->adaptive->strategy_fallbacks++;
                 }
 
