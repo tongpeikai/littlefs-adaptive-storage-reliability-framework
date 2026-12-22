@@ -35,6 +35,7 @@ static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed) {
     }
 }
 
+#ifndef LFS_READONLY
 static void lfs_adaptive_pressure(lfs_t *lfs) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
     if (!a || !(a->flags & LFS_ADAPTIVE_PRESSURE) || !lfs->block_count) return;
@@ -45,6 +46,7 @@ static void lfs_adaptive_pressure(lfs_t *lfs) {
     a->pressure_high = a->pressure_ewma >= 900;
     a->pressure_low = a->pressure_ewma <= 700;
 }
+#endif
 
 void lfs_adaptive_reset(lfs_adaptive_t *a) {
     if (a) memset(a, 0, sizeof(*a));
