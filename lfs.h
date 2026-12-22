@@ -327,6 +327,7 @@ typedef struct lfs_adaptive {
     uint32_t gc_runs;
     uint64_t logical_bytes, programmed_bytes, erased_bytes;
     uint64_t successful_programmed_bytes;
+    uint64_t metadata_programmed_bytes, file_programmed_bytes;
     uint32_t program_failures;
     uint32_t erase_count[LFS_ADAPTIVE_BUCKETS];
     /* Hashed fixed-size wear sketch used only by the adaptive allocator. */
@@ -346,6 +347,7 @@ typedef struct lfs_adaptive {
 typedef struct lfs_adaptive_snapshot {
     uint64_t logical_bytes, programmed_bytes, erased_bytes;
     uint64_t successful_programmed_bytes;
+    uint64_t metadata_programmed_bytes, file_programmed_bytes;
     uint32_t program_failures;
     uint32_t reads, programs, erases, syncs;
     uint32_t allocations, allocation_failures, events_overwritten;

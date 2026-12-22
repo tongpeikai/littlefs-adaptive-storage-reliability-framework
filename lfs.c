@@ -12,6 +12,7 @@
 #include "adaptive/latency_profiler.h"
 #include "adaptive/resource_diagnostics.h"
 #include "adaptive/write_attribution.h"
+#include "adaptive/pressure_controller.h"
 
 
 // some constants used throughout the code
@@ -37,15 +38,8 @@ static void lfs_adaptive_pressure(lfs_t *lfs) {
     for (lfs_block_t i = 0; i < lfs->lookahead.size; i++) {
         if (!(lfs->lookahead.buffer[i/8] & (1U << (i%8)))) free_window++;
     }
-    uint32_t sample = lfs->lookahead.size
-            ? ((lfs->lookahead.size - free_window) * 1000u)
-                / lfs->lookahead.size : 0;
-    a->pressure_ewma = (uint16_t)((7u * a->pressure_ewma + sample) / 8u);
-    if (!a->pressure_high && a->pressure_ewma >= 900) a->pressure_high = 1;
-    if (a->pressure_high && a->pressure_ewma <= 700) a->pressure_high = 0;
-    a->pressure_low = !a->pressure_high;
-    if (a->pressure_low && !a->pressure_cooldown) a->pressure_gc_budget = 1;
-    if (a->pressure_cooldown) a->pressure_cooldown--;
+    lfs_adaptive_pressure_update(a, lfs->lookahead.size - free_window,
+            lfs->lookahead.size);
 }
 #endif
 
@@ -64,6 +58,8 @@ void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
     s->programmed_bytes = a->programmed_bytes;
     s->erased_bytes = a->erased_bytes;
     s->successful_programmed_bytes = a->successful_programmed_bytes;
+    s->metadata_programmed_bytes = a->metadata_programmed_bytes;
+    s->file_programmed_bytes = a->file_programmed_bytes;
     s->program_failures = a->program_failures;
     s->reads = a->reads; s->programs = a->programs;
     s->erases = a->erases; s->syncs = a->syncs;
@@ -296,7 +292,8 @@ static int lfs_bd_flush(lfs_t *lfs,
                 lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 2);
         /* Physical programming is the independent observation layer used by
          * baseline, instrumentation-OFF, and adaptive-ON runs. */
-        lfs_adaptive_program_record(lfs->cfg->adaptive, diff, err);
+        lfs_adaptive_program_record(lfs->cfg->adaptive, diff, err,
+                pcache == &lfs->pcache);
         lfs_adaptive_event(lfs, 2, pcache->block, err, diff);
         LFS_ASSERT(err <= 0);
         if (err) {
