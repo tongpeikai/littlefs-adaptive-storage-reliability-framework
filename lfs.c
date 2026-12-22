@@ -7,6 +7,11 @@
  */
 #include "lfs.h"
 #include "lfs_util.h"
+#include "adaptive/wear_profiler.h"
+#include "adaptive/allocation_policy.h"
+#include "adaptive/latency_profiler.h"
+#include "adaptive/resource_diagnostics.h"
+#include "adaptive/write_attribution.h"
 
 
 // some constants used throughout the code
@@ -16,30 +21,12 @@
 static void lfs_adaptive_event(lfs_t *lfs, uint16_t kind,
         lfs_block_t block, int result, lfs_size_t value) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
-    if (!a) return;
-    uint32_t n = a->events_written++;
-    if (n >= LFS_ADAPTIVE_EVENT_CAP) a->events_overwritten++;
-    lfs_adaptive_event_t *e = &a->events[n % LFS_ADAPTIVE_EVENT_CAP];
-    e->sequence = n;
-    e->kind = kind;
-    e->block = (uint16_t)block;
-    e->result = result;
-    e->value = value;
+    lfs_adaptive_event_record(a, kind, block, result, value);
 }
 
 static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed, int op) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
-    if (a && (a->flags & LFS_ADAPTIVE_LATENCY)) {
-        uint32_t b = elapsed ? 31 - (uint32_t)__builtin_clz(elapsed) : 0;
-        a->latency[b < LFS_ADAPTIVE_BUCKETS ? b : LFS_ADAPTIVE_BUCKETS-1]++;
-        uint32_t *hist = op == 1 ? a->latency_read : op == 2 ? a->latency_prog
-                : op == 3 ? a->latency_erase : a->latency_sync;
-        hist[b < LFS_ADAPTIVE_BUCKETS ? b : LFS_ADAPTIVE_BUCKETS-1]++;
-        uint32_t *max = op == 1 ? &a->latency_max_read : op == 2
-                ? &a->latency_max_prog : op == 3 ? &a->latency_max_erase
-                : &a->latency_max_sync;
-        if (elapsed > *max) *max = elapsed;
-    }
+    lfs_adaptive_latency_record(a, elapsed, op);
 }
 
 #ifndef LFS_READONLY
@@ -63,7 +50,10 @@ static void lfs_adaptive_pressure(lfs_t *lfs) {
 #endif
 
 void lfs_adaptive_reset(lfs_adaptive_t *a) {
-    if (a) memset(a, 0, sizeof(*a));
+    if (a) {
+        memset(a, 0, sizeof(*a));
+        for (uint32_t i = 0; i < 64; i++) a->wear_ids[i] = LFS_BLOCK_NULL;
+    }
 }
 
 void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
@@ -306,12 +296,7 @@ static int lfs_bd_flush(lfs_t *lfs,
                 lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 2);
         /* Physical programming is the independent observation layer used by
          * baseline, instrumentation-OFF, and adaptive-ON runs. */
-        if (lfs->cfg->adaptive) {
-            lfs->cfg->adaptive->programs++;
-            lfs->cfg->adaptive->programmed_bytes += diff;
-            if (err) lfs->cfg->adaptive->program_failures++;
-            else lfs->cfg->adaptive->successful_programmed_bytes += diff;
-        }
+        lfs_adaptive_program_record(lfs->cfg->adaptive, diff, err);
         lfs_adaptive_event(lfs, 2, pcache->block, err, diff);
         LFS_ASSERT(err <= 0);
         if (err) {
@@ -422,21 +407,8 @@ static int lfs_bd_erase(lfs_t *lfs, lfs_block_t block) {
         lfs->cfg->adaptive->erases++;
         lfs->cfg->adaptive->erased_bytes += lfs->cfg->block_size;
         lfs->cfg->adaptive->erase_count[block % LFS_ADAPTIVE_BUCKETS]++;
-        lfs_block_t wslot = block % 64;
-        if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL
-                && lfs->cfg->adaptive->wear_ids[wslot] != block
-                && lfs->cfg->adaptive->wear_valid[wslot]) {
-            lfs->cfg->adaptive->wear_valid[wslot] = 0;
-            lfs->cfg->adaptive->wear_ids[wslot] = LFS_BLOCK_NULL;
-            lfs->cfg->adaptive->wear_collisions++;
-        } else if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL) {
-            lfs->cfg->adaptive->wear_ids[wslot] = block;
-            lfs->cfg->adaptive->wear_valid[wslot] = 1;
-        }
-        if (lfs->cfg->adaptive->wear_ids[wslot] != LFS_BLOCK_NULL
-                && lfs->cfg->adaptive->wear_slots[block % 64] != UINT16_MAX) {
-            lfs->cfg->adaptive->wear_slots[block % 64]++;
-        } else { lfs->cfg->adaptive->wear_saturations++; }
+        if (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_WEAR)
+            lfs_adaptive_wear_erase(lfs->cfg->adaptive, block);
     }
     lfs_adaptive_event(lfs, 3, block, err, lfs->cfg->block_size);
     LFS_ASSERT(err <= 0);
@@ -849,8 +821,9 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                         && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_ALLOC)) {
                     lfs_block_t first = lfs->lookahead.next;
                     lfs_block_t best = first;
-                    uint16_t wear = lfs->cfg->adaptive->wear_slots[*block % 64];
-                    bool known = lfs->cfg->adaptive->wear_valid[*block % 64];
+                    bool known;
+                    uint16_t wear = lfs_adaptive_wear_score(
+                            lfs->cfg->adaptive, *block, &known);
                     for (lfs_block_t probe = first + 1;
                             probe < lfs_min(first + 8, lfs->lookahead.size);
                             probe++) {
@@ -859,16 +832,12 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                             lfs_block_t candidate = (lfs->lookahead.start
                                     + probe) % lfs->block_count;
                             lfs->cfg->adaptive->candidate_comparisons++;
-                            if (!known || !lfs->cfg->adaptive
-                                    ->wear_valid[candidate % 64]) continue;
-                            uint16_t cw = lfs->cfg->adaptive
-                                    ->wear_slots[candidate % 64];
-                            /* Require a material, known wear advantage. A
-                             * one-cycle tie-break can perturb the allocation
-                             * sequence and worsen short random workloads. */
-                            if (cw + 1u < wear) {
+                            bool selected = false;
+                            if (known && lfs_adaptive_choose_candidate(
+                                    lfs->cfg->adaptive, candidate, *block,
+                                    probe - first, &wear, &selected)
+                                    && selected) {
                                 best = probe;
-                                wear = cw;
                                 *block = candidate;
                                 lfs->cfg->adaptive->strategy_selections++;
                             }

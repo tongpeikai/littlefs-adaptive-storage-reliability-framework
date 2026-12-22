@@ -5,7 +5,10 @@ root = pathlib.Path(__file__).resolve().parents[1]
 subprocess.run(['python3','scripts/run_adaptive_matrix.py'],cwd=root,check=True)
 binpath=pathlib.Path('/tmp/adaptive_powerloss')
 subprocess.run(['gcc','-std=c99','-O2','-I.','tests/adaptive_powerloss.c','lfs.c',
-                'lfs_util.c','bd/lfs_emubd.c','-o',str(binpath)],cwd=root,check=True)
+                'lfs_util.c','adaptive/wear_profiler.c','adaptive/allocation_policy.c',
+                'adaptive/latency_profiler.c','adaptive/resource_diagnostics.c',
+                'adaptive/write_attribution.c','adaptive/pressure_controller.c',
+                'bd/lfs_emubd.c','-o',str(binpath)],cwd=root,check=True)
 out=subprocess.run([str(binpath)],cwd=root,text=True,capture_output=True,check=True)
 parts=out.stdout.strip().split(',')
 rows=json.loads((root/'results/adaptive_matrix.json').read_text())

@@ -3,7 +3,10 @@
 import pathlib, subprocess, re
 root=pathlib.Path(__file__).resolve().parents[1]
 def build(src, bd, out):
-    subprocess.run(['gcc','-std=c99','-DLFS_NO_DEBUG','-O2','-I.',src,'lfs.c','lfs_util.c',bd,'-o',out],cwd=root,check=True)
+    subprocess.run(['gcc','-std=c99','-DLFS_NO_DEBUG','-O2','-I.',src,'lfs.c','lfs_util.c',
+        'adaptive/wear_profiler.c','adaptive/allocation_policy.c',
+        'adaptive/latency_profiler.c','adaptive/resource_diagnostics.c',
+        'adaptive/write_attribution.c','adaptive/pressure_controller.c',bd,'-o',out],cwd=root,check=True)
 def run(cmd): return subprocess.run(cmd,cwd=root,text=True,capture_output=True,check=True).stdout
 build('tests/adaptive_diag.c','bd/lfs_rambd.c','/tmp/adaptive_diag_gate')
 diag=run(['/tmp/adaptive_diag_gate'])
