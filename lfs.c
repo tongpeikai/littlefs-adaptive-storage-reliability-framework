@@ -27,11 +27,18 @@ static void lfs_adaptive_event(lfs_t *lfs, uint16_t kind,
     e->value = value;
 }
 
-static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed) {
+static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed, int op) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
     if (a && (a->flags & LFS_ADAPTIVE_LATENCY)) {
         uint32_t b = elapsed ? 31 - (uint32_t)__builtin_clz(elapsed) : 0;
         a->latency[b < LFS_ADAPTIVE_BUCKETS ? b : LFS_ADAPTIVE_BUCKETS-1]++;
+        uint32_t *hist = op == 1 ? a->latency_read : op == 2 ? a->latency_prog
+                : op == 3 ? a->latency_erase : a->latency_sync;
+        hist[b < LFS_ADAPTIVE_BUCKETS ? b : LFS_ADAPTIVE_BUCKETS-1]++;
+        uint32_t *max = op == 1 ? &a->latency_max_read : op == 2
+                ? &a->latency_max_prog : op == 3 ? &a->latency_max_erase
+                : &a->latency_max_sync;
+        if (elapsed > *max) *max = elapsed;
     }
 }
 
@@ -39,12 +46,19 @@ static void lfs_adaptive_latency(lfs_t *lfs, uint32_t elapsed) {
 static void lfs_adaptive_pressure(lfs_t *lfs) {
     lfs_adaptive_t *a = lfs->cfg ? lfs->cfg->adaptive : NULL;
     if (!a || !(a->flags & LFS_ADAPTIVE_PRESSURE) || !lfs->block_count) return;
-    uint32_t used = lfs->block_count > lfs->lookahead.ckpoint
-            ? lfs->block_count - lfs->lookahead.ckpoint : 0;
-    uint32_t sample = (used * 1000u) / lfs->block_count;
+    uint32_t free_window = 0;
+    for (lfs_block_t i = 0; i < lfs->lookahead.size; i++) {
+        if (!(lfs->lookahead.buffer[i/8] & (1U << (i%8)))) free_window++;
+    }
+    uint32_t sample = lfs->lookahead.size
+            ? ((lfs->lookahead.size - free_window) * 1000u)
+                / lfs->lookahead.size : 0;
     a->pressure_ewma = (uint16_t)((7u * a->pressure_ewma + sample) / 8u);
-    a->pressure_high = a->pressure_ewma >= 900;
-    a->pressure_low = a->pressure_ewma <= 700;
+    if (!a->pressure_high && a->pressure_ewma >= 900) a->pressure_high = 1;
+    if (a->pressure_high && a->pressure_ewma <= 700) a->pressure_high = 0;
+    a->pressure_low = !a->pressure_high;
+    if (a->pressure_low && !a->pressure_cooldown) a->pressure_gc_budget = 1;
+    if (a->pressure_cooldown) a->pressure_cooldown--;
 }
 #endif
 
@@ -59,6 +73,8 @@ void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
     s->logical_bytes = a->logical_bytes;
     s->programmed_bytes = a->programmed_bytes;
     s->erased_bytes = a->erased_bytes;
+    s->successful_programmed_bytes = a->successful_programmed_bytes;
+    s->program_failures = a->program_failures;
     s->reads = a->reads; s->programs = a->programs;
     s->erases = a->erases; s->syncs = a->syncs;
     s->allocations = a->allocations;
@@ -72,6 +88,10 @@ void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
     s->events_overwritten = a->events_overwritten;
     s->gc_runs = a->gc_runs;
     s->pressure_ewma = a->pressure_ewma;
+    s->latency_max_read = a->latency_max_read;
+    s->latency_max_prog = a->latency_max_prog;
+    s->latency_max_erase = a->latency_max_erase;
+    s->latency_max_sync = a->latency_max_sync;
     s->wear_min = UINT16_MAX;
     for (uint32_t i = 0; i < 64; i++) {
         if (a->wear_slots[i] < s->wear_min) s->wear_min = a->wear_slots[i];
@@ -180,7 +200,7 @@ static int lfs_bd_read(lfs_t *lfs,
                     ? lfs->cfg->adaptive->clock(lfs->cfg->context) : 0;
             int err = lfs->cfg->read(lfs->cfg, block, off, data, diff);
             if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
-                    lfs->cfg->adaptive->clock(lfs->cfg->context) - t0);
+                    lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 1);
             if (lfs->cfg->adaptive) lfs->cfg->adaptive->reads++;
             lfs_adaptive_event(lfs, 1, block, err, diff);
             LFS_ASSERT(err <= 0);
@@ -209,7 +229,7 @@ static int lfs_bd_read(lfs_t *lfs,
         int err = lfs->cfg->read(lfs->cfg, rcache->block,
                 rcache->off, rcache->buffer, rcache->size);
         if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
-                lfs->cfg->adaptive->clock(lfs->cfg->context) - t0);
+                lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 1);
         if (lfs->cfg->adaptive) lfs->cfg->adaptive->reads++;
         lfs_adaptive_event(lfs, 1, rcache->block, err, rcache->size);
         LFS_ASSERT(err <= 0);
@@ -280,10 +300,12 @@ static int lfs_bd_flush(lfs_t *lfs,
         int err = lfs->cfg->prog(lfs->cfg, pcache->block,
                 pcache->off, pcache->buffer, diff);
         if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
-                lfs->cfg->adaptive->clock(lfs->cfg->context) - t0);
-        if (lfs->cfg->adaptive) {
+                lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 2);
+        if (lfs->cfg->adaptive && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_AMPLIFY)) {
             lfs->cfg->adaptive->programs++;
             lfs->cfg->adaptive->programmed_bytes += diff;
+            if (err) lfs->cfg->adaptive->program_failures++;
+            else lfs->cfg->adaptive->successful_programmed_bytes += diff;
         }
         lfs_adaptive_event(lfs, 2, pcache->block, err, diff);
         LFS_ASSERT(err <= 0);
@@ -323,7 +345,11 @@ static int lfs_bd_sync(lfs_t *lfs,
         return err;
     }
 
+    uint32_t t0 = lfs->cfg->adaptive && lfs->cfg->adaptive->clock
+            ? lfs->cfg->adaptive->clock(lfs->cfg->context) : 0;
     err = lfs->cfg->sync(lfs->cfg);
+    if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
+            lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 4);
     if (lfs->cfg->adaptive) lfs->cfg->adaptive->syncs++;
     lfs_adaptive_event(lfs, 4, LFS_BLOCK_NULL, err, 0);
     LFS_ASSERT(err <= 0);
@@ -386,7 +412,7 @@ static int lfs_bd_erase(lfs_t *lfs, lfs_block_t block) {
             ? lfs->cfg->adaptive->clock(lfs->cfg->context) : 0;
     int err = lfs->cfg->erase(lfs->cfg, block);
     if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
-            lfs->cfg->adaptive->clock(lfs->cfg->context) - t0);
+            lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 3);
     if (lfs->cfg->adaptive) {
         lfs->cfg->adaptive->erases++;
         lfs->cfg->adaptive->erased_bytes += lfs->cfg->block_size;
@@ -832,7 +858,7 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                             /* Require a material, known wear advantage. A
                              * one-cycle tie-break can perturb the allocation
                              * sequence and worsen short random workloads. */
-                            if (cw + 1 < wear) {
+                            if (cw < wear) {
                                 best = probe;
                                 wear = cw;
                                 *block = candidate;
@@ -6390,9 +6416,13 @@ int lfs_file_sync(lfs_t *lfs, lfs_file_t *file) {
      * caller-visible sync result. */
     if (!err && lfs->cfg->adaptive
             && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_PRESSURE)
-            && lfs->cfg->adaptive->pressure_high) {
+            && lfs->cfg->adaptive->pressure_high
+            && !lfs->cfg->adaptive->pressure_cooldown
+            && lfs->cfg->adaptive->pressure_gc_budget) {
         int gcerr = lfs_fs_gc_(lfs);
         if (!gcerr) lfs->cfg->adaptive->gc_runs++;
+        lfs->cfg->adaptive->pressure_gc_budget--;
+        lfs->cfg->adaptive->pressure_cooldown = 8;
         lfs_adaptive_event(lfs, 5, LFS_BLOCK_NULL, gcerr, 0);
     }
 

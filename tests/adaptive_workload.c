@@ -61,9 +61,8 @@ int main(int argc, char **argv) {
     a.clock=clock_tick;
     struct lfs_config c=make_cfg(&a); struct lfs_rambd_config bc={16,16,4096,64,disk};
     lfs_t l; if (lfs_rambd_create(&c,&bc) || lfs_format(&l,&c) || lfs_mount(&l,&c)) return 3;
-    if (!strcmp(argv[2],"imbalance") && !strcmp(argv[1],"on")) {
-        /* Deterministic profiler snapshot: known block IDs with a material
-         * wear gradient. Allocation still runs through lfs_alloc. */
+    if (!strcmp(argv[2],"imbalance")) {
+        /* Equal initial profiler snapshot for baseline, OFF, and ON. */
         for (lfs_block_t i=0; i<64; i++) {
             a.wear_valid[i]=1; a.wear_ids[i]=i; a.wear_slots[i]=(uint16_t)(i%4);
         }

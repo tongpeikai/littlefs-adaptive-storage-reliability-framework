@@ -323,19 +323,30 @@ typedef struct lfs_adaptive {
     uint32_t wear_collisions, wear_saturations;
     uint16_t pressure_ewma;
     uint8_t pressure_high, pressure_low;
+    uint8_t pressure_cooldown, pressure_gc_budget;
     uint32_t gc_runs;
     uint64_t logical_bytes, programmed_bytes, erased_bytes;
+    uint64_t successful_programmed_bytes;
+    uint32_t program_failures;
     uint32_t erase_count[LFS_ADAPTIVE_BUCKETS];
     /* Hashed fixed-size wear sketch used only by the adaptive allocator. */
     uint16_t wear_slots[64];
     uint8_t wear_valid[64];
     lfs_block_t wear_ids[64];
     uint32_t latency[LFS_ADAPTIVE_BUCKETS];
+    uint32_t latency_read[LFS_ADAPTIVE_BUCKETS];
+    uint32_t latency_prog[LFS_ADAPTIVE_BUCKETS];
+    uint32_t latency_erase[LFS_ADAPTIVE_BUCKETS];
+    uint32_t latency_sync[LFS_ADAPTIVE_BUCKETS];
+    uint32_t latency_max_read, latency_max_prog;
+    uint32_t latency_max_erase, latency_max_sync;
     lfs_adaptive_clock_t clock;
     lfs_adaptive_event_t events[LFS_ADAPTIVE_EVENT_CAP];
 } lfs_adaptive_t;
 typedef struct lfs_adaptive_snapshot {
     uint64_t logical_bytes, programmed_bytes, erased_bytes;
+    uint64_t successful_programmed_bytes;
+    uint32_t program_failures;
     uint32_t reads, programs, erases, syncs;
     uint32_t allocations, allocation_failures, events_overwritten;
     uint32_t allocation_attempts, candidate_comparisons;
@@ -343,6 +354,7 @@ typedef struct lfs_adaptive_snapshot {
     uint32_t wear_collisions, wear_saturations;
     uint32_t gc_runs;
     uint16_t pressure_ewma;
+    uint32_t latency_max_read, latency_max_prog, latency_max_erase, latency_max_sync;
     uint16_t wear_min, wear_max;
     uint32_t wear_total;
     uint32_t latency_p50, latency_p95, latency_p99, latency_max;
