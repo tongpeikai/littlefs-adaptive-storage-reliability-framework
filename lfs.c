@@ -304,7 +304,9 @@ static int lfs_bd_flush(lfs_t *lfs,
                 pcache->off, pcache->buffer, diff);
         if (lfs->cfg->adaptive && lfs->cfg->adaptive->clock) lfs_adaptive_latency(lfs,
                 lfs->cfg->adaptive->clock(lfs->cfg->context) - t0, 2);
-        if (lfs->cfg->adaptive && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_AMPLIFY)) {
+        /* Physical programming is the independent observation layer used by
+         * baseline, instrumentation-OFF, and adaptive-ON runs. */
+        if (lfs->cfg->adaptive) {
             lfs->cfg->adaptive->programs++;
             lfs->cfg->adaptive->programmed_bytes += diff;
             if (err) lfs->cfg->adaptive->program_failures++;
