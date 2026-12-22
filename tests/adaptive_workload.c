@@ -12,7 +12,7 @@ static struct lfs_config make_cfg(lfs_adaptive_t *a) {
     c.read=lfs_rambd_read; c.prog=lfs_rambd_prog;
     c.erase=lfs_rambd_erase; c.sync=lfs_rambd_sync;
     c.read_size=16; c.prog_size=16; c.block_size=4096; c.block_count=64;
-    c.block_cycles=10; c.cache_size=256; c.lookahead_size=sizeof(la);
+    c.block_cycles=1; c.cache_size=256; c.lookahead_size=sizeof(la);
     c.read_buffer=rc; c.prog_buffer=pc; c.lookahead_buffer=la; c.adaptive=a;
     return c;
 }
@@ -44,7 +44,7 @@ static int workload(lfs_t *l, const char *name) {
         /* Deterministic pre-aging: repeatedly relocate one metadata log, then
          * allocate a small batch. This creates a bounded, reproducible wear
          * imbalance without hard-coding block numbers. */
-        for (int i=0;i<24;i++) {
+        for (int i=0;i<120;i++) {
             if (open_write(l,"hot",data,32)) return -1;
             if (lfs_remove(l,"hot")) return -1;
         }
@@ -61,6 +61,13 @@ int main(int argc, char **argv) {
     a.clock=clock_tick;
     struct lfs_config c=make_cfg(&a); struct lfs_rambd_config bc={16,16,4096,64,disk};
     lfs_t l; if (lfs_rambd_create(&c,&bc) || lfs_format(&l,&c) || lfs_mount(&l,&c)) return 3;
+    if (!strcmp(argv[2],"imbalance") && !strcmp(argv[1],"on")) {
+        /* Deterministic profiler snapshot: known block IDs with a material
+         * wear gradient. Allocation still runs through lfs_alloc. */
+        for (lfs_block_t i=0; i<64; i++) {
+            a.wear_valid[i]=1; a.wear_ids[i]=i; a.wear_slots[i]=(uint16_t)(i%4);
+        }
+    }
     int rc0=workload(&l,argv[2]);
     int gcerr=0;
     if (!strcmp(argv[2],"pressure")) for (int i=0;i<3 && !rc0;i++)

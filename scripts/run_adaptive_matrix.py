@@ -3,7 +3,7 @@
 import csv, json, pathlib, subprocess, resource
 root = pathlib.Path(__file__).resolve().parents[1]
 binary = pathlib.Path('/tmp/adaptive_workload')
-subprocess.run(['gcc','-std=c99','-O2','-I.', 'tests/adaptive_workload.c','lfs.c',
+subprocess.run(['gcc','-std=c99','-DLFS_NO_DEBUG','-O2','-I.', 'tests/adaptive_workload.c','lfs.c',
                 'lfs_util.c','bd/lfs_rambd.c','-o',str(binary)], cwd=root, check=True)
 rows=[]
 for workload in ('sequential','random','small','pressure','imbalance'):

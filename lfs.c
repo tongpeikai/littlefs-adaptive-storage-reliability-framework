@@ -67,6 +67,8 @@ void lfs_adaptive_snapshot(const lfs_adaptive_t *a,
     s->candidate_comparisons = a->candidate_comparisons;
     s->strategy_selections = a->strategy_selections;
     s->strategy_fallbacks = a->strategy_fallbacks;
+    s->wear_collisions = a->wear_collisions;
+    s->wear_saturations = a->wear_saturations;
     s->events_overwritten = a->events_overwritten;
     s->gc_runs = a->gc_runs;
     s->pressure_ewma = a->pressure_ewma;
@@ -389,10 +391,18 @@ static int lfs_bd_erase(lfs_t *lfs, lfs_block_t block) {
         lfs->cfg->adaptive->erases++;
         lfs->cfg->adaptive->erased_bytes += lfs->cfg->block_size;
         lfs->cfg->adaptive->erase_count[block % LFS_ADAPTIVE_BUCKETS]++;
-        lfs->cfg->adaptive->wear_valid[block % 64] = 1;
+        lfs_block_t wslot = block % 64;
+        if (lfs->cfg->adaptive->wear_ids[wslot] != block
+                && lfs->cfg->adaptive->wear_valid[wslot]) {
+            lfs->cfg->adaptive->wear_valid[wslot] = 0;
+            lfs->cfg->adaptive->wear_collisions++;
+        } else {
+            lfs->cfg->adaptive->wear_ids[wslot] = block;
+            lfs->cfg->adaptive->wear_valid[wslot] = 1;
+        }
         if (lfs->cfg->adaptive->wear_slots[block % 64] != UINT16_MAX) {
             lfs->cfg->adaptive->wear_slots[block % 64]++;
-        }
+        } else { lfs->cfg->adaptive->wear_saturations++; }
     }
     lfs_adaptive_event(lfs, 3, block, err, lfs->cfg->block_size);
     LFS_ASSERT(err <= 0);
@@ -803,11 +813,12 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                  * lookahead bitmap remains the source of allocation truth. */
                 if (lfs->cfg->adaptive
                         && (lfs->cfg->adaptive->flags & LFS_ADAPTIVE_ALLOC)) {
-                    lfs_block_t best = lfs->lookahead.next;
+                    lfs_block_t first = lfs->lookahead.next;
+                    lfs_block_t best = first;
                     uint16_t wear = lfs->cfg->adaptive->wear_slots[*block % 64];
                     bool known = lfs->cfg->adaptive->wear_valid[*block % 64];
-                    for (lfs_block_t probe = best + 1;
-                            probe < lfs_min(best + 8, lfs->lookahead.size);
+                    for (lfs_block_t probe = first + 1;
+                            probe < lfs_min(first + 8, lfs->lookahead.size);
                             probe++) {
                         if (!(lfs->lookahead.buffer[probe / 8]
                                 & (1U << (probe % 8)))) {

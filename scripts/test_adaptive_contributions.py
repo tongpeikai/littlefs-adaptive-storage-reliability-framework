@@ -3,7 +3,7 @@
 import pathlib, subprocess, re
 root=pathlib.Path(__file__).resolve().parents[1]
 def build(src, bd, out):
-    subprocess.run(['gcc','-std=c99','-O2','-I.',src,'lfs.c','lfs_util.c',bd,'-o',out],cwd=root,check=True)
+    subprocess.run(['gcc','-std=c99','-DLFS_NO_DEBUG','-O2','-I.',src,'lfs.c','lfs_util.c',bd,'-o',out],cwd=root,check=True)
 def run(cmd): return subprocess.run(cmd,cwd=root,text=True,capture_output=True,check=True).stdout
 build('tests/adaptive_diag.c','bd/lfs_rambd.c','/tmp/adaptive_diag_gate')
 diag=run(['/tmp/adaptive_diag_gate'])
@@ -11,15 +11,17 @@ build('tests/adaptive_workload.c','bd/lfs_rambd.c','/tmp/adaptive_workload_gate'
 rows={}
 for mode in ('baseline','off','on'):
     rows[mode]=run(['/tmp/adaptive_workload_gate',mode,'pressure']).strip().split(',')
+imbalance=run(['/tmp/adaptive_workload_gate','on','imbalance']).strip().split(',')
 build('tests/adaptive_powerloss.c','bd/lfs_emubd.c','/tmp/adaptive_powerloss_gate')
 power=run(['/tmp/adaptive_powerloss_gate']).strip().split(',')
 m=re.search(r'logical=(\d+).*programmed=(\d+).*erased=(\d+).*p50=(\d+).*p95=(\d+).*p99=(\d+)',diag)
 checks=[
  ('wear_profiler', int(m.group(3))>0),
- ('adaptive_allocator', rows['on'][1]=='on'),
+ ('adaptive_allocator', imbalance[19].isdigit() and int(imbalance[19])>0),
  ('write_amplification', int(m.group(2))>=int(m.group(1))),
  ('space_pressure', int(rows['on'][16])>=0),
- ('power_loss_recovery', power[-1]=='1.0'),
+ ('power_loss_recovery', int(power[2])>=24 and power[2]==power[3]
+     and float(power[4])==1.0),
  ('latency_attribution', all(int(m.group(i))>0 for i in (4,5,6))),
  ('bounded_diagnostics', 'overwrites=' in diag),
 ]

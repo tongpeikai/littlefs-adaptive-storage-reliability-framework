@@ -320,6 +320,7 @@ typedef struct lfs_adaptive {
     uint32_t allocations, allocation_failures;
     uint32_t allocation_attempts, candidate_comparisons;
     uint32_t strategy_selections, strategy_fallbacks;
+    uint32_t wear_collisions, wear_saturations;
     uint16_t pressure_ewma;
     uint8_t pressure_high, pressure_low;
     uint32_t gc_runs;
@@ -328,6 +329,7 @@ typedef struct lfs_adaptive {
     /* Hashed fixed-size wear sketch used only by the adaptive allocator. */
     uint16_t wear_slots[64];
     uint8_t wear_valid[64];
+    lfs_block_t wear_ids[64];
     uint32_t latency[LFS_ADAPTIVE_BUCKETS];
     lfs_adaptive_clock_t clock;
     lfs_adaptive_event_t events[LFS_ADAPTIVE_EVENT_CAP];
@@ -338,6 +340,7 @@ typedef struct lfs_adaptive_snapshot {
     uint32_t allocations, allocation_failures, events_overwritten;
     uint32_t allocation_attempts, candidate_comparisons;
     uint32_t strategy_selections, strategy_fallbacks;
+    uint32_t wear_collisions, wear_saturations;
     uint32_t gc_runs;
     uint16_t pressure_ewma;
     uint16_t wear_min, wear_max;

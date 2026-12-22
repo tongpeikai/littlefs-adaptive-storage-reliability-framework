@@ -5,8 +5,8 @@
 #include <string.h>
 #include <stdio.h>
 
-static lfs_emubd_t bd; static jmp_buf jump;
-static void cut_power(void *p) { longjmp(*(jmp_buf*)p, 1); }
+static lfs_emubd_t bd; static jmp_buf jump; static volatile int cuts;
+static void cut_power(void *p) { cuts++; longjmp(*(jmp_buf*)p, 1); }
 
 int main(void) {
     static uint8_t r[256], p[256], la[32];
@@ -23,8 +23,10 @@ int main(void) {
     assert(lfs_emubd_create(&c,&b)==0);
     lfs_t l; assert(lfs_format(&l,&c)==0); assert(lfs_mount(&l,&c)==0);
     assert(lfs_unmount(&l)==0);
+    int recoveries=0;
     for (int cycle=1; cycle<=24; cycle++) {
         if (!setjmp(jump)) {
+            lfs_emubd_setpowercycles(&c, 1);
             assert(lfs_mount(&l,&c)==0);
             lfs_file_t f; assert(lfs_file_open(&l,&f,"data",
                     LFS_O_WRONLY|LFS_O_CREAT|LFS_O_APPEND)==0);
@@ -46,8 +48,11 @@ int main(void) {
         assert(memcmp(got,expected,expected_len)==0);
         assert(lfs_file_close(&l,&f)==0);
         assert(lfs_unmount(&l)==0);
+        recoveries++;
     }
+    assert(cuts >= 24 && recoveries == cuts);
     assert(lfs_emubd_destroy(&c)==0);
-    printf("powerloss,adaptive_on,24,24,1.0\n");
+    printf("powerloss,adaptive_on,%d,%d,%.3f\n", cuts, recoveries,
+            cuts ? (double)recoveries / cuts : 0.0);
     return 0;
 }

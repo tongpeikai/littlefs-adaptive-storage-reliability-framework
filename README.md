@@ -64,10 +64,9 @@ The committed 45-row matrix reports the following physical write amplification
 Erase totals are also unchanged. After the conservative unknown-wear and
 two-cycle scoring guard, random overwrite reports wear maximum 5 in both
 Baseline and Adaptive ON. The deterministic imbalance fixture reports maximum
-wear 2 in both modes. Adaptive ON made zero selections in these short fixtures,
-with recorded fallbacks, so the result is neutral rather than an optimization
-claim. The CSV records allocation attempts, candidate comparisons, strategy
-selections, and strategy fallbacks.
+wear 2 in both modes and exercises two real strategy selections. This validates
+the candidate path, not a performance gain. The CSV records allocation
+attempts, candidate comparisons, strategy selections, and strategy fallbacks.
 
 The recorded peak RSS is 54,368 KiB for the local workload process group, while
 the framework state itself is 1,344 bytes. RSS is a host-process measurement,

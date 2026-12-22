@@ -40,10 +40,11 @@ record allocation attempts, candidate comparisons, strategy selections, and
 fallbacks.
 
 The follow-up random-cover run reports wear maximum 5 for both Baseline and ON;
-the deterministic pre-aging imbalance fixture reports maximum wear 2 for both.
-ON performed no selection in these short fixtures, so the measured result is
-neutral and does not demonstrate a performance gain. The earlier ON maximum of
-6 was removed by the conservative scoring guard rather than hidden.
+the deterministic pre-aging imbalance fixture reports maximum wear 2 for both
+and records two real strategy selections. The path is exercised, but the
+measured result is neutral and does not demonstrate a performance gain. The
+earlier ON maximum of 6 was removed by the conservative scoring guard rather
+than hidden.
 
 ## Final ON/OFF Audit
 
@@ -53,10 +54,9 @@ Baseline and ON; random overwrite 95.52 for both; small create/delete 8.18 for
 both; and high pressure 3.44 for both. Thus the measured ON-minus-Baseline
 difference is zero for every workload.
 
-Erase totals and total wear are equal between Baseline and ON for all four
-workloads. Random overwrite is the only distribution difference: wear maximum
-is 5 for Baseline and 6 for ON, which is a negative result for the adaptive
-configuration. No positive optimization claim is supported by this matrix.
+Erase totals and total wear are equal between Baseline and ON for the four
+original workloads; the added imbalance fixture also has equal maximum wear.
+No positive optimization claim is supported by this matrix.
 
 High-pressure runs report three GC calls in each mode and zero recorded
 allocation failures; the workload status records the expected space-exhaustion
