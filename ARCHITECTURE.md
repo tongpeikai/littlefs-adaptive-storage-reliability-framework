@@ -16,5 +16,5 @@ pressure is sampled at allocation boundaries using a fixed-point EWMA with
 900/700 high/low thresholds; it reports pressure and allocation failures
 without recursively invoking GC or changing ENOSPC semantics.
 
-Power-loss replay, automatic pressure-triggered GC policy, and the full host
-benchmark harness remain outstanding.
+Pressure EWMA, write attribution, latency histograms, diagnostics, replay, and
+benchmark code are now implemented in dedicated modules and scripts.

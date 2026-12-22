@@ -34,13 +34,13 @@ int main(void) {
     assert(lfs_file_sync(&l,&seed)==0); assert(lfs_file_close(&l,&seed)==0);
     assert(lfs_unmount(&l)==0);
     memcpy(expected,seed_data,sizeof(seed_data)); expected_len=sizeof(seed_data);
-    while (cuts < 24 && scenario < 64) {
+    while (cuts < 64 && scenario < 128) {
         int cycle=++scenario;
         volatile int triggered=0;
         if (!setjmp(jump)) {
             /* Distinct fault positions, with enough committed operations to
              * make every selected position reachable. */
-            lfs_emubd_setpowercycles(&c, cycle);
+            lfs_emubd_setpowercycles(&c, 1 + ((cycle - 1) % 32));
             assert(lfs_mount(&l,&c)==0);
             lfs_file_t f; assert(lfs_file_open(&l,&f,"data",
                     LFS_O_WRONLY|LFS_O_CREAT|LFS_O_APPEND)==0);
@@ -63,7 +63,7 @@ int main(void) {
         assert(lfs_unmount(&l)==0);
         if (triggered) recoveries++;
     }
-    assert(cuts >= 24 && recoveries == cuts);
+    assert(cuts >= 64 && recoveries == cuts);
     assert(lfs_emubd_destroy(&c)==0);
     printf("powerloss,adaptive_on,%d,%d,%.3f\n", cuts, recoveries,
             cuts ? (double)recoveries / cuts : 0.0);

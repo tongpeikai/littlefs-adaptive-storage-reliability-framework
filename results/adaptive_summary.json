@@ -46,8 +46,8 @@
   },
   "powerloss/adaptive_on": {
     "runs": 1,
-    "scenarios": 24,
-    "recovered": 24,
+    "scenarios": 64,
+    "recovered": 64,
     "recovery_rate": 1.0
   },
   "sequential/baseline_off_equal": true,

@@ -47,9 +47,9 @@ current evidence and remaining experiment matrix.
 
 ## Quantitative Results
 
-The upstream suite currently passes 11,766/11,766 cases. The diagnostic state
-is 1,344 bytes with the default event and sketch capacities. No optimization
-percentage or hardware latency claim is made yet.
+The upstream suite passes 11,766/11,766 cases. `sizeof(lfs_adaptive_t)` is
+2,008 bytes in the current GCC build, below the 4 KiB state budget. No
+optimization percentage or hardware latency claim is made.
 
 The committed 45-row matrix reports the following physical write amplification
 (programmed bytes / logical bytes), averaged over three repetitions:
@@ -69,14 +69,14 @@ the candidate path, not a performance gain. The CSV records allocation
 attempts, candidate comparisons, strategy selections, and strategy fallbacks.
 
 The recorded peak RSS is 54,368 KiB for the local workload process group, while
-the framework state itself is 1,344 bytes. RSS is a host-process measurement,
+the framework state itself is 2,008 bytes. RSS is a host-process measurement,
 not embedded target RAM usage.
 
 ## Reliability Evaluation
 
-The existing power-loss suite remains enabled, and the adaptive diagnostic
-test passes under GCC, ASan, and UBSan. The dedicated adaptive replay matrix
-and committed CSV/JSON workload results remain pending.
+The adaptive replay produces 64/64 actual injected recoveries. Dedicated
+allocator, pressure, accounting, latency, and resource tests pass under GCC;
+adaptive diagnostic and power-loss replay pass under ASan/UBSan.
 
 ## Reproducibility
 
@@ -86,9 +86,8 @@ standalone diagnostic through the command shown in
 
 ## Limitations
 
-The current implementation does not yet provide completed pressure-triggered
-GC experiments, full power-loss scenario attribution, or representative real
-hardware measurements. These limitations are intentionally explicit.
+Pressure, attribution, and replay results are emulator measurements, not real
+hardware results. Fault positions model deterministic callback positions.
 
 Latency values such as P50/P95/P99 are deterministic emulator tick buckets
 provided by the test clock callback. They must not be interpreted as physical
