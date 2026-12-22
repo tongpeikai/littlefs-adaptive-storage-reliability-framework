@@ -861,6 +861,13 @@ static int lfs_alloc(lfs_t *lfs, lfs_block_t *block) {
                         bits[best/8] |= 1U << (best%8);
                         *block = (lfs->lookahead.start + best)
                                 % lfs->block_count;
+                        /* The selected physical bit is reserved, but the
+                         * scan cursor consumes only its original position.
+                         * This makes checkpoint accounting explicit and
+                         * returns without re-entering the common scan loop. */
+                        lfs->lookahead.next = first + 1;
+                        lfs->lookahead.ckpoint -= 1;
+                        return 0;
                     }
                     if (!known) lfs->cfg->adaptive->strategy_fallbacks++;
                 }

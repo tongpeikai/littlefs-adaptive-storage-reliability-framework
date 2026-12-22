@@ -334,6 +334,7 @@ typedef struct lfs_adaptive {
     /* Hashed fixed-size wear sketch used only by the adaptive allocator. */
     uint16_t wear_slots[64];
     uint8_t wear_valid[64];
+    uint8_t wear_state[64]; /* 0 empty, 1 valid, 2 collision/quarantined */
     lfs_block_t wear_ids[64];
     uint32_t latency[LFS_ADAPTIVE_BUCKETS];
     uint32_t latency_read[LFS_ADAPTIVE_BUCKETS];

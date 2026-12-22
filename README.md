@@ -64,7 +64,8 @@ The committed 45-row matrix reports the following physical write amplification
 Erase totals are also unchanged. After the conservative unknown-wear and
 two-cycle scoring guard, the deterministic imbalance fixture reports maximum
 wear 4 in Baseline and 3 in Adaptive ON and exercises four real strategy
-selections per run. This validates
+selections per run; random overwrite records 274 selections per run. Ordinary
+sequential runs now report a nonzero wear total of 7. This validates
 the candidate path, not a performance gain. The CSV records allocation
 attempts, candidate comparisons, strategy selections, and strategy fallbacks.
 

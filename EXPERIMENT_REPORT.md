@@ -41,7 +41,9 @@ record allocation attempts, candidate comparisons, strategy selections, and
 fallbacks.
 
 The deterministic pre-aging imbalance fixture reports maximum wear 4 for
-Baseline and 3 for ON, and records four real strategy selections per run. The path is exercised, but the
+Baseline and 3 for ON, and records four real strategy selections per run;
+random overwrite records 274 selections per run. Ordinary sequential runs
+report wear_total=7. The path is exercised, but the
 measured result is neutral and does not demonstrate a performance gain. The
 earlier ON maximum of 6 was removed by the conservative scoring guard rather
 than hidden.
